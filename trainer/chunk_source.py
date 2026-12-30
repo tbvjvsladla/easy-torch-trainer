@@ -1,4 +1,4 @@
-"""ChunkSource abstraction supporting shared NAS, staged chunks, and local full datasets."""
+"""ChunkSource abstraction supporting NAS and custom paths with automatic Full/Chunk handling."""
 
 from __future__ import annotations
 
@@ -7,9 +7,11 @@ import dataclasses
 import hashlib
 import json
 import pathlib
-import shutil
 from collections.abc import Iterator, Mapping
 from typing import Any
+
+VALID_DATASET_SOURCES = ("nas", "custom")
+VALID_DATASET_LAYOUTS = ("full", "chunk")
 
 
 class Error(Exception):
@@ -44,14 +46,41 @@ def compute_sha256(file_path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def load_chunk_manifest(manifest_path: pathlib.Path) -> tuple[str, list[ChunkSpec]]:
+def detect_dataset_layout(dataset_path: pathlib.Path) -> str:
+    """Detect whether a dataset path represents a full dataset or a chunked dataset.
+
+    Args:
+        dataset_path: Path to a JSONL dataset file, directory, or chunk manifest JSON.
+
+    Returns:
+        "chunk" if the path is a chunk manifest (or declares dataset_layout="chunk"),
+        otherwise "full".
+
+    Raises:
+        Error: If dataset_path does not exist.
+    """
+    if not dataset_path.exists():
+        raise Error(f"Dataset path not found: {dataset_path=}")
+    if dataset_path.is_file() and dataset_path.suffix.lower() == ".json":
+        with dataset_path.open("r", encoding="utf-8") as handle:
+            raw = json.load(handle)
+        if isinstance(raw, dict):
+            declared = raw.get("dataset_layout")
+            if declared in VALID_DATASET_LAYOUTS:
+                return str(declared)
+            if isinstance(raw.get("chunks"), list) and raw["chunks"]:
+                return "chunk"
+    return "full"
+
+
+def load_chunk_manifest(manifest_path: pathlib.Path) -> tuple[str, str, list[ChunkSpec]]:
     """Load and validate a chunk manifest JSON file.
 
     Args:
         manifest_path: Path to chunk_manifest.json.
 
     Returns:
-        Tuple of (dataset_source, ordered list of ChunkSpec).
+        Tuple of (dataset_source, dataset_layout, ordered list of ChunkSpec).
 
     Raises:
         Error: If the manifest is missing required keys or malformed.
@@ -63,9 +92,12 @@ def load_chunk_manifest(manifest_path: pathlib.Path) -> tuple[str, list[ChunkSpe
     if not isinstance(raw, dict):
         raise Error(f"Chunk manifest must be a JSON object: {manifest_path=}")
     dataset_source = raw.get("dataset_source")
+    dataset_layout = str(raw.get("dataset_layout", "chunk"))
     raw_chunks = raw.get("chunks")
-    if dataset_source not in ("shared_nas", "staged_chunk", "local_full"):
+    if dataset_source not in VALID_DATASET_SOURCES:
         raise Error(f"Invalid dataset_source in manifest: {dataset_source=}")
+    if dataset_layout not in VALID_DATASET_LAYOUTS:
+        raise Error(f"Invalid dataset_layout in manifest: {dataset_layout=}")
     if not isinstance(raw_chunks, list) or not raw_chunks:
         raise Error(f"Chunk manifest must contain a non-empty chunks list: {manifest_path=}")
 
@@ -87,31 +119,45 @@ def load_chunk_manifest(manifest_path: pathlib.Path) -> tuple[str, list[ChunkSpe
                 ),
             )
         )
-    return str(dataset_source), specs
+    return str(dataset_source), dataset_layout, specs
 
 
 class ChunkSource(abc.ABC):
-    """Abstract dataset chunk provider shared across standalone and orchestrated modes."""
+    """Abstract dataset provider supporting NAS and custom paths in Full or Chunk layout."""
 
-    def __init__(self, chunks: list[ChunkSpec]) -> None:
+    def __init__(self, chunks: list[ChunkSpec], dataset_layout: str = "chunk") -> None:
         if not chunks:
             raise ValueError("ChunkSource requires at least one ChunkSpec.")
+        if dataset_layout not in VALID_DATASET_LAYOUTS:
+            raise ValueError(f"Unsupported dataset_layout: {dataset_layout!r}")
         self._chunks = list(chunks)
+        self._dataset_layout = dataset_layout
         self._chunk_index = 0
         self._sample_offset = 0
+        self._previous_chunk_path: pathlib.Path | None = None
 
     @property
     def chunks(self) -> tuple[ChunkSpec, ...]:
         """Return immutable tuple of configured chunks."""
         return tuple(self._chunks)
 
+    @property
+    def dataset_layout(self) -> str:
+        """Return 'full' or 'chunk'."""
+        return self._dataset_layout
+
+    @property
+    def requires_next_chunk_request(self) -> bool:
+        """Return True when the dataset is chunked and further chunks should be requested."""
+        return self._dataset_layout == "chunk"
+
     @abc.abstractmethod
     def resolve_chunk_path(self, chunk: ChunkSpec, gate_decision_id: str | None) -> pathlib.Path:
         """Resolve a readable local path for the authorized chunk."""
 
     @abc.abstractmethod
-    def on_chunk_gate_passed(self, chunk: ChunkSpec, decision_id: str) -> None:
-        """Handle post-gate cleanup or bookkeeping after a chunk passes its gate."""
+    def on_next_chunk_received(self, previous_path: pathlib.Path, next_path: pathlib.Path) -> None:
+        """Handle cleanup policy when the next chunk has been received."""
 
     def iter_chunk_records(
         self,
@@ -123,7 +169,7 @@ class ChunkSource(abc.ABC):
 
         Args:
             chunk: Target ChunkSpec to stream.
-            gate_decision_id: Gate authorization ID (required for staged_chunk after chunk 0).
+            gate_decision_id: Gate authorization ID (required after chunk 0 in chunk layout).
             verify_checksum: Whether to verify SHA-256 before streaming.
 
         Yields:
@@ -142,6 +188,10 @@ class ChunkSource(abc.ABC):
                     f"Checksum mismatch for {chunk.chunk_id=}: expected prefix {chunk.sha256!r}, got {actual!r}"
                 )
 
+        if self._previous_chunk_path is not None and self._previous_chunk_path != local_path:
+            self.on_next_chunk_received(self._previous_chunk_path, local_path)
+        self._previous_chunk_path = local_path
+
         with local_path.open("r", encoding="utf-8") as handle:
             for line_num, line in enumerate(handle):
                 stripped = line.strip()
@@ -157,10 +207,10 @@ class ChunkSource(abc.ABC):
 
     def advance_chunk(self, decision_id: str) -> None:
         """Mark the current chunk passed and advance cursor to the next chunk."""
+        if not decision_id:
+            raise Error("A non-empty gate decision_id is required to advance chunk.")
         if self._chunk_index >= len(self._chunks):
             raise Error("No remaining chunks to advance.")
-        completed = self._chunks[self._chunk_index]
-        self.on_chunk_gate_passed(completed, decision_id)
         self._chunk_index += 1
         self._sample_offset = 0
 
@@ -183,75 +233,48 @@ class ChunkSource(abc.ABC):
         self._sample_offset = sample_offset
 
 
-class SharedNasChunkSource(ChunkSource):
-    """Reads immutable chunks directly from a shared read-only NAS mount (no copy/GC)."""
+class NasChunkSource(ChunkSource):
+    """Reads Full or Chunk datasets directly from NAS; never deletes previous data."""
 
     def resolve_chunk_path(self, chunk: ChunkSpec, gate_decision_id: str | None) -> pathlib.Path:
-        del gate_decision_id
-        return pathlib.Path(chunk.uri)
-
-    def on_chunk_gate_passed(self, chunk: ChunkSpec, decision_id: str) -> None:
-        # Shared NAS files are read-only; never delete them from the worker.
-        del chunk, decision_id
-
-
-class LocalFullChunkSource(ChunkSource):
-    """Reads full local datasets for standalone worker operation."""
-
-    def resolve_chunk_path(self, chunk: ChunkSpec, gate_decision_id: str | None) -> pathlib.Path:
-        del gate_decision_id
-        return pathlib.Path(chunk.uri)
-
-    def on_chunk_gate_passed(self, chunk: ChunkSpec, decision_id: str) -> None:
-        del chunk, decision_id
-
-
-class StagedChunkSource(ChunkSource):
-    """Stages one authorized chunk into bounded local disk and GCs it after gate PASS."""
-
-    def __init__(self, chunks: list[ChunkSpec], staging_dir: pathlib.Path) -> None:
-        super().__init__(chunks)
-        self._staging_dir = staging_dir
-        self._staging_dir.mkdir(parents=True, exist_ok=True)
-        self._staged_paths: dict[str, pathlib.Path] = {}
-
-    def resolve_chunk_path(self, chunk: ChunkSpec, gate_decision_id: str | None) -> pathlib.Path:
-        # Never prefetch or stage chunks beyond index 0 without an explicit gate decision.
-        if self._chunk_index > 0 and not gate_decision_id:
+        if self._dataset_layout == "chunk" and self._chunk_index > 0 and not gate_decision_id:
             raise Error(
-                f"Gate decision ID required before staging chunk {chunk.chunk_id!r} (index={self._chunk_index})."
+                f"Gate decision ID required before reading next NAS chunk {chunk.chunk_id!r} "
+                f"(index={self._chunk_index})."
             )
-        source_path = pathlib.Path(chunk.uri)
-        if not source_path.is_file():
-            raise Error(f"Upstream chunk source not found: {source_path=}")
-        dest_path = self._staging_dir / f"{chunk.chunk_id}.jsonl"
-        if not dest_path.is_file():
-            tmp_path = self._staging_dir / f".{chunk.chunk_id}.tmp"
-            shutil.copy2(source_path, tmp_path)
-            tmp_path.replace(dest_path)
-        self._staged_paths[chunk.chunk_id] = dest_path
-        return dest_path
+        return pathlib.Path(chunk.uri)
 
-    def on_chunk_gate_passed(self, chunk: ChunkSpec, decision_id: str) -> None:
-        if not decision_id:
-            raise Error("Cannot GC staged chunk without a valid gate decision_id.")
-        staged = self._staged_paths.pop(chunk.chunk_id, self._staging_dir / f"{chunk.chunk_id}.jsonl")
-        if staged.is_file():
-            staged.unlink()
+    def on_next_chunk_received(self, previous_path: pathlib.Path, next_path: pathlib.Path) -> None:
+        # NAS data is shared/read-only; previous chunks are never deleted.
+        del previous_path, next_path
+
+
+class CustomChunkSource(ChunkSource):
+    """Reads Full or Chunk datasets from a custom local path; deletes previous chunk after next arrives."""
+
+    def resolve_chunk_path(self, chunk: ChunkSpec, gate_decision_id: str | None) -> pathlib.Path:
+        if self._dataset_layout == "chunk" and self._chunk_index > 0 and not gate_decision_id:
+            raise Error(
+                f"Gate decision ID required before reading next custom chunk {chunk.chunk_id!r} "
+                f"(index={self._chunk_index})."
+            )
+        return pathlib.Path(chunk.uri)
+
+    def on_next_chunk_received(self, previous_path: pathlib.Path, next_path: pathlib.Path) -> None:
+        if self._dataset_layout != "chunk":
+            return
+        if next_path.is_file() and previous_path.is_file() and previous_path != next_path:
+            previous_path.unlink()
 
 
 def create_chunk_source(
     dataset_source: str,
     chunks: list[ChunkSpec],
-    staging_dir: pathlib.Path | None = None,
+    dataset_layout: str = "chunk",
 ) -> ChunkSource:
-    """Instantiate the appropriate ChunkSource adapter for dataset_source."""
-    if dataset_source == "shared_nas":
-        return SharedNasChunkSource(chunks)
-    if dataset_source == "local_full":
-        return LocalFullChunkSource(chunks)
-    if dataset_source == "staged_chunk":
-        if staging_dir is None:
-            raise ValueError("staging_dir is required when dataset_source='staged_chunk'.")
-        return StagedChunkSource(chunks, staging_dir)
-    raise ValueError(f"Unsupported dataset_source: {dataset_source!r}")
+    """Instantiate the appropriate ChunkSource adapter for dataset_source ('nas' | 'custom')."""
+    if dataset_source == "nas":
+        return NasChunkSource(chunks, dataset_layout=dataset_layout)
+    if dataset_source == "custom":
+        return CustomChunkSource(chunks, dataset_layout=dataset_layout)
+    raise ValueError(f"Unsupported dataset_source: {dataset_source!r} (expected 'nas' or 'custom').")

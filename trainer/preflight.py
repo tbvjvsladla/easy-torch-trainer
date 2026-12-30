@@ -174,7 +174,7 @@ def validate_run_config(
     errors: list[str] = []
     warnings: list[str] = []
 
-    for required_key in ("run_id", "method", "autonomy_policy", "model", "data", "training", "checkpoint"):
+    for required_key in ("run_id", "method", "model", "data", "training", "checkpoint"):
         if required_key not in run_cfg:
             errors.append(f"Missing required top-level key: {required_key!r}")
 
@@ -182,7 +182,7 @@ def validate_run_config(
     if method not in ("lora", "full_sft", "custom_recipe"):
         errors.append(f"Invalid method: {method!r}")
 
-    autonomy_policy = str(run_cfg.get("autonomy_policy", ""))
+    autonomy_policy = str(run_cfg.get("autonomy_policy", "standalone"))
     if autonomy_policy not in ("standalone", "orchestrated"):
         errors.append(f"Invalid autonomy_policy: {autonomy_policy!r}")
 
@@ -198,8 +198,8 @@ def validate_run_config(
     if isinstance(data_cfg, Mapping):
         ds_source = str(data_cfg.get("dataset_source", ""))
         ds_path = str(data_cfg.get("path", "")).strip()
-        if ds_source not in ("shared_nas", "staged_chunk", "local_full"):
-            errors.append(f"Invalid data.dataset_source: {ds_source!r}")
+        if ds_source not in ("nas", "custom"):
+            errors.append(f"Invalid data.dataset_source: {ds_source!r} (expected 'nas' or 'custom').")
         if not ds_path or not pathlib.Path(ds_path).exists():
             errors.append(f"Dataset path does not exist: {ds_path!r}")
         max_len = int(data_cfg.get("max_length", 2048))

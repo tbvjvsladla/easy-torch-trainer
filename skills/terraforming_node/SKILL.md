@@ -23,13 +23,12 @@ description: "새 GPU 호스트를 온보딩·스캔해 output/<topology>/manife
      - `managed`: 사전 배치된 관리 NAS 경로(`nas_model_path`, read-only 마운트).
      - `ephemeral`: 임시 HF 캐시(사용자 승인 후 다운로드).
      - `custom`: 사용자 지정 경로(`custom_model_paths`).
-   - **데이터셋 확보 (`dataset_source`)**:
-     - `shared_nas`: 오케스트레이터와 동일 NAS 마운트(`nas_dataset_path`, read-only 스트리밍 — 복사/GC 불필요).
-     - `staged_chunk`: NAS 비연결·제한 디스크 환경(승인된 현재 청크만 스테이징 + 게이트 통과 후 이전 청크 GC).
-     - `local_full`: 단독 기동 로컬 전체 데이터셋.
+   - **데이터셋 확보 (`dataset_source`) — `nas` | `custom` 2종만 질문한다**:
+     - `nas`: 공유 NAS 경로(`nas_dataset_path`). Full 데이터셋이면 전체 학습, Chunk 데이터셋이면 청크 학습 후 다음 데이터 요청. **이전 데이터를 삭제하지 않는다**.
+     - `custom`: 로컬/사용자 지정 경로(`custom_dataset_path`). Full 데이터셋이면 전체 학습, Chunk 데이터셋이면 청크 학습 후 **다음 청크를 수신한 뒤 이전 청크를 삭제**한다.
+     - *(금지)* 초기화 인터뷰에서 `standalone` vs `orchestrated` 실행 모드나 `full` vs `chunk` 여부를 고정 선택지로 묻지 않는다. 기본은 단독 기동이며 오케스트레이터가 연결되면 자동으로 오케스트레이션 모드로 동작하고, Full/Chunk는 경로의 데이터셋 구조로 판별한다.
    - AI Hub 데이터셋을 찾거나 적재하는 일은 `aihub-dataset` 스킬을 따른다.
    - HF 토큰 등 비밀 키는 `manifest.yaml`에 적지 않고 로컬 `envs/.env`(비추적, 권한 600)에만 둔다.
-5. **실행 모드 (`autonomy_policy`) 확정**: 단독 기동이면 `standalone`, 오케스트레이터 연결이면 `orchestrated`.
 
 ## 2. 불변식
 

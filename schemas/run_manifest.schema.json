@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "easy-torch-trainer Run Manifest",
   "type": "object",
-  "required": ["run_id", "method", "model", "data", "training", "checkpoint", "autonomy_policy"],
+  "required": ["run_id", "method", "model", "data", "training", "checkpoint"],
   "properties": {
     "run_id": { "type": "string", "minLength": 1 },
     "method": { "type": "string", "enum": ["lora", "full_sft", "custom_recipe"] },
-    "autonomy_policy": { "type": "string", "enum": ["standalone", "orchestrated"] },
+    "autonomy_policy": { "type": "string", "enum": ["standalone", "orchestrated"], "default": "standalone" },
     "build_method": { "type": "string", "enum": ["docker", "native"] },
     "model": {
       "type": "object",
@@ -22,7 +22,7 @@
       "type": "object",
       "required": ["dataset_source", "path"],
       "properties": {
-        "dataset_source": { "type": "string", "enum": ["shared_nas", "staged_chunk", "local_full"] },
+        "dataset_source": { "type": "string", "enum": ["nas", "custom"] },
         "path": { "type": "string", "minLength": 1 },
         "chunk_manifest": { "type": ["string", "null"] },
         "max_length": { "type": "integer", "minimum": 64, "default": 2048 },

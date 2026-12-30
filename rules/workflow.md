@@ -11,9 +11,9 @@
 5. **First-Step Health Check**: 첫 유효 옵티마이저 스텝(`TRAIN_STEP`)에서 유한 `loss`, 유한 `pre_clip_grad_norm`, `supervised_tokens > 0`, 체크포인트 로드 소스를 확인한다.
 6. **관측 및 2평면 자율 보정**:
    - **평면 1 (의미론 불변 · 항상 워커 자율)**: `micro_batch_size` ↓ + `grad_accum` ↑(유효 토큰 배치 유지), `gradient_checkpointing(use_reentrant=False)`, dataloader `num_workers`/`pin_memory`/prefetch, `packing`/`padding_free`/`use_liger_kernel`, NaN/Inf 스텝의 갱신 폐기(직전 정상 상태 유지, 최대 `max_nan_recoveries`회).
-   - **평면 2 (의미론 변경 · `autonomy_policy` 분기)**: `learning_rate` 하향, `warmup_ratio` 연장, `max_length` 절단 조정, 목적함수/데이터 필터 변경.
-     - `standalone`: 로컬 정책 범위 내 자율 적용 + `devlog`에 근거·수치 기록.
-     - `orchestrated`: 안전 경계 중단 + 상위 오케스트레이터에 질문/게이트 JSON 상신, 승인 후 재개. `gate_decision.json`의 승인이 없으면 같은 명령으로도 이어지지 않는다.
+   - **평면 2 (의미론 변경 · 호출 형태 동적 분기)**: `learning_rate` 하향, `warmup_ratio` 연장, `max_length` 절단 조정, 목적함수/데이터 필터 변경.
+     - `standalone` (기본 · 사용자 직접 기동): 로컬 정책 범위 내 자율 적용 + `devlog`에 근거·수치 기록.
+     - `orchestrated` (상위 오케스트레이터 연결 시): 안전 경계 중단 + 상위 오케스트레이터에 질문/게이트 JSON 상신, 승인 후 재개. `gate_decision.json`의 승인이 없으면 같은 명령으로도 이어지지 않는다.
 7. **체크포인트 원자 커밋 & 평가**: 모델·옵티마이저·스케줄러·scaler·글로벌 스텝·RNG·데이터 커서를 원자적으로 저장하고, 복구 가능성(resume)과 peak VRAM·tokens/s·step time·손실, 패키지 버전, 이미지·데이터 해시를 기록한다.
 8. **내보내기와 기능 검사**: 완성 모델은 `trainer.cli export`로 허깅페이스 표준 모델 폴더로 만든다. 텐서 이름·크기·자료형과 설정·토크나이저 파일은 원본 모델과 같아야 한다. 이어서 `trainer.cli evaluate`로 Transformers에서 불러오기·손실·답변 생성을 확인한다. **vLLM 등 추론 엔진 기동 검증은 이 프로젝트의 범위가 아니다**(`easy-vllm-simulator` 담당).
 

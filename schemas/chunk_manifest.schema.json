@@ -6,7 +6,8 @@
   "properties": {
     "schema_version": { "type": "integer", "const": 1 },
     "phase_id": { "type": "string", "minLength": 1 },
-    "dataset_source": { "type": "string", "enum": ["shared_nas", "staged_chunk", "local_full"] },
+    "dataset_source": { "type": "string", "enum": ["nas", "custom"] },
+    "dataset_layout": { "type": "string", "enum": ["full", "chunk"], "default": "chunk" },
     "chunks": {
       "type": "array",
       "minItems": 1,

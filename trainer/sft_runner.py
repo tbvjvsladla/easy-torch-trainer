@@ -293,7 +293,7 @@ def run_sft_training(
     )
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    monitor = safety.SafetyMonitor(autonomy_policy=str(run_cfg["autonomy_policy"]))
+    monitor = safety.SafetyMonitor(autonomy_policy=str(run_cfg.get("autonomy_policy", "standalone")))
     memory_plan: dict[str, Any] = {
         "per_device_train_batch_size": int(train_cfg["per_device_train_batch_size"]),
         "gradient_accumulation_steps": int(train_cfg["gradient_accumulation_steps"]),

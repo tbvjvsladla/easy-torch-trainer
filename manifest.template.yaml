@@ -42,19 +42,15 @@ model_source: <managed|ephemeral|custom>
 nas_model_path: /mnt/models
 custom_model_paths: {}
 
-# === 데이터셋 확보 및 청크 정책 3종 ===
-# shared_nas   = 오케스트레이터와 동일 NAS 마운트(nas_dataset_path)에서 불변 청크 매니페스트 직접 스트리밍
-# staged_chunk = NAS 비연결·제한 디스크 GPU 노드(승인 청크만 스테이징 수신 + 게이트 PASS 후 이전 청크 GC)
-# local_full   = 단독 기동 로컬 전체 데이터셋
-dataset_source: <shared_nas|staged_chunk|local_full>
+# === 데이터셋 확보 정책 2종 (Full / Chunk는 경로 내용으로 자동 판별) ===
+# nas    = 공유 NAS 경로(nas_dataset_path). Full이면 전체 학습, Chunk이면 청크 학습 후 다음 청크 요청. 이전 데이터 삭제 금지.
+# custom = 로컬/지정 경로(custom_dataset_path). Full이면 전체 학습, Chunk이면 청크 학습 후 다음 청크 수신 시 이전 청크 삭제.
+dataset_source: <nas|custom>
 nas_dataset_path: /mnt/datasets
-staging_dir: ./temp/staged_chunks
+custom_dataset_path: ""
 checkpoint_output_root: ./checkpoints
 
-# === 워커 실행 모드 및 자율 보정 정책 ===
-# standalone   = 평면 1·2 모두 로컬 정책 범위 내 자율 보정 + 기록
-# orchestrated = 평면 1 자율, 평면 2는 안전 경계 중단 후 오케스트레이터 게이트 상신
-autonomy_policy: <standalone|orchestrated>
-
 # === 멀티노드 로스터 (topology: multi 시 필수, single 시 빈 목록) ===
+# ※ 실행 모드(standalone / orchestrated)는 manifest에 고정하지 않는다.
+#    기본은 단독 기동이며, 상위 오케스트레이터가 연결(호출)할 때만 orchestrated로 동작한다.
 nodes: []

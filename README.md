@@ -4,7 +4,7 @@
 
 ## 핵심 특징
 
-- **단독 풀페이즈(`standalone`) & 오케스트레이션 청크(`orchestrated`) 공용 인터페이스**: 동일한 `ChunkSource` 추상화로 `shared_nas` / `staged_chunk` / `local_full` 3종 데이터 어댑터를 지원한다.
+- **단독 기동 기본 · 오케스트레이터 동적 연결**: 초기화 시 실행 모드를 고정하지 않고 기본 단독 기동하며, 오케스트레이터가 연결될 때만 `orchestrated`로 동작한다. 데이터셋은 `nas` | `custom` 2종 경로에서 Full/Chunk를 자동 판별한다(`custom`만 다음 청크 수신 후 이전 청크 삭제, `nas`는 삭제 금지).
 - **하드웨어 스캔 기반 `build_method` 계약**: `docker info` 통과 시 `docker` 우선, 불가 시 `manifest.yaml`에 `native`(venv)로 고정하고 Docker 경로를 fail-closed 차단한다.
 - **노드 블랙박스(호스트 안전체계) 멱등성**: `easy-vllm-simulator` 등 동일 GPU 노드의 타 에이전트가 이미 OOM·열·전력 모니터링을 설치했다면 충돌 없이 `already_installed`로 건너뛴다.
 - **2+1 스킬 계층**: 공통 7종 + 선택 2종(`skill-activation.yaml`) + 오케스트레이터 지시용 커스텀 레시피 슬롯.
