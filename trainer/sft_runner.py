@@ -14,7 +14,7 @@ import time
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from trainer import gate, preflight, safety, tracking
+from trainer import gate, model_loader, preflight, safety, tracking
 
 logger = logging.getLogger(__name__)
 
@@ -138,8 +138,34 @@ def _peft_config(run_cfg: Mapping[str, Any]) -> Any:
     )
 
 
+def has_generation_tag(chat_template: str | None) -> bool:
+    """Return True when a Jinja chat template marks assistant spans with {% generation %}."""
+    return bool(chat_template and "{% generation" in chat_template)
+
+
+def convert_messages_to_prompt_completion(dataset: Any, tokenizer: Any) -> Any:
+    """Convert a 'messages' dataset into 'prompt'/'completion' pairs for completion_only_loss."""
+
+    def _to_pair(record: Mapping[str, Any]) -> dict[str, str]:
+        messages = record["messages"]
+        options = {"tokenize": False, "enable_thinking": False}
+        prompt = tokenizer.apply_chat_template(messages[:-1], add_generation_prompt=True, **options)
+        whole = tokenizer.apply_chat_template(messages, **options)
+        if not whole.startswith(prompt):
+            raise preflight.Error(
+                "Chat template lacks {% generation %} tags and does not render the answer directly "
+                "after the prompt; provide a prompt/completion dataset or add {% generation %} tags."
+            )
+        return {"prompt": prompt, "completion": whole[len(prompt) :]}
+
+    return dataset.map(_to_pair, remove_columns=list(dataset.column_names))
+
+
 def _sft_config(
-    run_cfg: Mapping[str, Any], memory_plan: Mapping[str, Any], options: Mapping[str, Any]
+    run_cfg: Mapping[str, Any],
+    memory_plan: Mapping[str, Any],
+    options: Mapping[str, Any],
+    use_model_init_kwargs: bool = True,
 ) -> Any:
     """Build trl.SFTConfig from the run manifest.
 
@@ -147,6 +173,7 @@ def _sft_config(
         run_cfg: Validated run manifest dictionary.
         memory_plan: Micro-batch size, accumulation and gradient checkpointing, which recovery may change.
         options: Further SFTConfig arguments for the loss target and for tracking.
+        use_model_init_kwargs: Pass model_init_kwargs (disabled when a pre-loaded model instance is given).
     """
     import torch  # type: ignore[import-untyped]
     import trl  # type: ignore[import-untyped]
@@ -160,6 +187,9 @@ def _sft_config(
         "float32": torch.float32,
     }
     max_steps = int(train_cfg["max_steps"])
+    extra: dict[str, Any] = {}
+    if use_model_init_kwargs:
+        extra["model_init_kwargs"] = {"dtype": dtype_map[dtype_name]}
     return trl.SFTConfig(
         output_dir=str(train_cfg["output_dir"]),
         learning_rate=float(train_cfg["learning_rate"]),
@@ -175,7 +205,7 @@ def _sft_config(
         max_length=int(data_cfg.get("max_length", 2048)),
         packing=bool(data_cfg.get("packing", False)),
         seed=int(train_cfg.get("seed", 42)),
-        model_init_kwargs={"dtype": dtype_map[dtype_name]},
+        **extra,
         **memory_plan,
         **options,
     )
@@ -275,6 +305,7 @@ def run_sft_training(
 
     import datasets  # type: ignore[import-untyped]
     import torch  # type: ignore[import-untyped]
+    import transformers  # type: ignore[import-untyped]
     import trl  # type: ignore[import-untyped]
 
     from trainer import health
@@ -284,13 +315,35 @@ def run_sft_training(
         # Imported only to fail before the model loads when the package is missing.
         import wandb  # type: ignore[import-untyped]  # noqa: F401
 
+    model_path = str(run_cfg["model"]["model_name_or_path"])
     data_cfg = run_cfg["data"]
     train_cfg = run_cfg["training"]
     ckpt_cfg = run_cfg["checkpoint"]
     dataset = datasets.load_dataset("json", data_files=str(data_cfg["path"]), split="train")
-    options = tracking_args | select_loss_target(
-        dataset.column_names, bool(data_cfg.get("assistant_only_loss", True))
-    )
+    assistant_only = bool(data_cfg.get("assistant_only_loss", True))
+
+    tokenizer = transformers.AutoTokenizer.from_pretrained(model_path)
+    if (
+        assistant_only
+        and "messages" in dataset.column_names
+        and not has_generation_tag(getattr(tokenizer, "chat_template", None))
+    ):
+        logger.warning(
+            "Tokenizer chat_template lacks {%% generation %%} tags; converting 'messages' to "
+            "'prompt'/'completion' with completion_only_loss=True."
+        )
+        dataset = convert_messages_to_prompt_completion(dataset, tokenizer)
+
+    model_config = transformers.AutoConfig.from_pretrained(model_path)
+    use_vlm_loader = model_loader.is_vlm_config(model_config)
+    dtype_name = str(run_cfg["model"].get("dtype", "bfloat16"))
+    dtype_map = {
+        "bfloat16": torch.bfloat16,
+        "float16": torch.float16,
+        "float32": torch.float32,
+    }
+
+    options = tracking_args | select_loss_target(dataset.column_names, assistant_only)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     monitor = safety.SafetyMonitor(autonomy_policy=str(run_cfg.get("autonomy_policy", "standalone")))
@@ -313,12 +366,18 @@ def run_sft_training(
     start_time = time.perf_counter()
 
     while True:
-        sft_args = _sft_config(run_cfg, memory_plan, options)
+        sft_args = _sft_config(run_cfg, memory_plan, options, use_model_init_kwargs=not use_vlm_loader)
         check = health.HealthCheck(monitor, start.mode, start.checkpoint, start.learning_rate_factor)
         trainer = None
         try:
+            model_arg: Any = (
+                model_loader.load_model(model_path, dtype=dtype_map[dtype_name])
+                if use_vlm_loader
+                else model_path
+            )
             trainer = trl.SFTTrainer(
-                model=str(run_cfg["model"]["model_name_or_path"]),
+                model=model_arg,
+                processing_class=tokenizer,
                 args=sft_args,
                 train_dataset=dataset,
                 peft_config=_peft_config(run_cfg),

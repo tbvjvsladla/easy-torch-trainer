@@ -14,6 +14,8 @@ from typing import Any
 import torch
 import transformers
 
+from trainer import model_loader
+
 
 class Error(Exception):
     """Raised when the model folder or the validation data cannot be used."""
@@ -37,9 +39,7 @@ def is_repeating(answer: str) -> bool:
 
 def _load_model(model_dir: pathlib.Path) -> transformers.PreTrainedModel:
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model, info = transformers.AutoModelForCausalLM.from_pretrained(
-        model_dir, dtype="auto", output_loading_info=True
-    )
+    model, info = model_loader.load_model(model_dir, dtype="auto", output_loading_info=True)
     problems = {
         key: sorted(info[key]) for key in ("missing_keys", "unexpected_keys", "mismatched_keys") if info[key]
     }

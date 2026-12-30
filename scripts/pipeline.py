@@ -312,7 +312,7 @@ def _attempt(
         exit_code = execute(name, step["command"], stdout, stderr)
         step["seconds"] = round(time.monotonic() - start, 1)
         if exit_code:
-            return f"Exit code {exit_code}; see {step['logs'][1]}"
+            return f"Exit code {exit_code}; see {step['logs'][0]} and {step['logs'][1]}"
     step["result"], failure = _judge(plan, name, stdout, record)
     return failure
 

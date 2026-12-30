@@ -53,7 +53,8 @@ def run_command(
         Error: If the manifest records a node without Docker.
     """
     _require_docker(manifest)
-    nas_paths = [str(manifest[key]) for key in ("nas_model_path", "nas_dataset_path") if manifest.get(key)]
+    mount_keys = ("nas_model_path", "nas_dataset_path", "custom_model_path", "custom_dataset_path")
+    data_paths = list(dict.fromkeys(str(manifest[key]) for key in mount_keys if manifest.get(key)))
     return [
         *("docker", "run", "--rm", "--init", "--pull", "never", "--gpus", "all", "--shm-size", "8g"),
         *("--network", "bridge" if network else "none"),
@@ -68,7 +69,7 @@ def run_command(
             "--env",
             "PYTHONDONTWRITEBYTECODE=1",
         ),
-        *(argument for path in nas_paths for argument in ("--volume", f"{path}:{path}:ro")),
+        *(argument for path in data_paths for argument in ("--volume", f"{path}:{path}:ro")),
         *("--volume", f"{repo_root}:{repo_root}", "--workdir", str(repo_root)),
         IMAGE,
         *command,

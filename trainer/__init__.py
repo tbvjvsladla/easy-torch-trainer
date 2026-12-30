@@ -10,6 +10,7 @@ __all__ = [
     "export",
     "gate",
     "health",
+    "model_loader",
     "preflight",
     "safety",
     "sft_runner",
