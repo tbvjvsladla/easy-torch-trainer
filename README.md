@@ -36,8 +36,9 @@
    python3 -m scripts.container run -- python3 -m trainer.cli export --base <원본> --adapter <output_dir>/final --output models/<이름>
    python3 -m scripts.container run -- python3 -m trainer.cli evaluate --model models/<이름> --data <validation.jsonl>
    ```
-7. GitHub 푸시(계획 확인 → 사용자 승인 → 실행). `envs/.env`의 `GIT_PAT_TOKEN`을 먼저 쓰고, 없으면 이 컴퓨터의 git 인증을 쓴다:
+7. GitHub 푸시(작성자 확인 → 커밋 → 계획 확인 → 사용자 승인 → 실행). `envs/.env`의 `GIT_PAT_TOKEN`을 먼저 쓰고, 없으면 이 컴퓨터의 git 인증을 쓴다:
    ```bash
+   python3 -m scripts.publish --identity   # 커밋 전. 이름과 이메일은 --name, --email로 준다
    python3 -m scripts.publish
    python3 -m scripts.publish --approved
    ```

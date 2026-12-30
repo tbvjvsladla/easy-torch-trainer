@@ -49,6 +49,8 @@ def _scale_learning_rate(optimizer: Any, scheduler: Any, factor: float) -> None:
     # The schedule computes every later rate from these base values, and saves them in checkpoints.
     schedule = getattr(scheduler, "scheduler", scheduler)
     schedule.base_lrs = [rate * factor for rate in schedule.base_lrs]
+    # The Trainer logs this list, which would otherwise show the old rate for one more step.
+    schedule._last_lr = [group["lr"] for group in optimizer.param_groups]
 
 
 class HealthCheck(transformers.TrainerCallback):
