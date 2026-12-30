@@ -46,3 +46,11 @@
 - **덮어쓰기 금지**: 원격에 이쪽에 없는 커밋이 있으면 실패로 끝낸다. 강제 푸시 기능은 없다.
 
 공개 저장소에서는 커밋의 이름과 이메일을 누구나 볼 수 있다. 사용자가 알려 준 적 없는 개인 이메일이 계획에 보이면 푸시하기 전에 그 사실을 알리고 묻는다. 에이전트가 이름을 지어내거나 GitHub 형식의 noreply 주소를 추측해 쓰지 않는다. 다른 사람의 계정으로 표시될 수 있다.
+
+## 5. 3종 이너 하네스 자율 실행 (Auto / YOLO / agy-gate)
+
+최초 클론 뒤 저장소 루트에서 `bash scripts/init_harness.sh`를 한 번 실행하면, Git에서 제외된 로컬 자율 실행 설정 4종(`.codex/config.toml`, `.claude/settings.local.json`, `.agents/agy-settings.local.json`, `.agents/hooks.json`)이 생성된다. 파괴적 Git 명령(`reset --hard`, `push --force`, `clean -f`, `branch -D`)과 전역 설정 쓰기는 공통 금지선(`.claude/settings.json` · `.agents/agy-settings.local.json`)으로 유지된다.
+
+- **Claude Code (auto mode)**: `claude --permission-mode auto` (또는 `bash scripts/e2e.sh claude`)
+- **Codex CLI (YOLO mode)**: `codex` (`.codex/config.toml` 자동 적용, 또는 `bash scripts/e2e.sh codex`)
+- **Antigravity CLI (`agy`)**: `agy` (`.agents/hooks.json`의 `scripts/agy_gate.py`가 `.agents/agy-settings.local.json`을 적용, 또는 `bash scripts/e2e.sh agy`)

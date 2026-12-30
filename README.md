@@ -11,8 +11,17 @@
 
 ## 빠른 시작
 
-1. 이 저장소 루트에서 선호하는 이너 하네스(`codex`, `claude`, `agy`)로 대화 세션을 연다.
-2. 에이전트가 미테라포밍 상태를 감지하면 온보딩 인터뷰(토폴로지·`build_method`·호스트 안전체계·NAS/모델·데이터셋 확보 모드)를 진행한다.
+1. 최초 클론 직후 3종 이너 하네스 자율 실행 설정(Auto / YOLO / agy-gate)을 초기화한다:
+   ```bash
+   bash scripts/init_harness.sh
+   ```
+2. 이 저장소 루트에서 선호하는 이너 하네스로 대화 세션을 연다:
+   ```bash
+   bash scripts/e2e.sh agy      # 또는 agy (agy-gate 훅 자동 적용)
+   bash scripts/e2e.sh claude   # claude --permission-mode auto
+   bash scripts/e2e.sh codex    # codex YOLO full-access
+   ```
+3. 에이전트가 미테라포밍 상태를 감지하면 온보딩 인터뷰(토폴로지·`build_method`·호스트 안전체계·NAS/모델·데이터셋 루트 경로)를 진행한다.
 3. 하드웨어 스캔(승인 후):
    ```bash
    python3 scripts/scan_node.py --topology single --write-manifest
