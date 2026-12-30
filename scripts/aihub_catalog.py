@@ -17,6 +17,7 @@ import dataclasses
 import hashlib
 import html
 import html.parser
+import importlib.util
 import json
 import os
 import pathlib
@@ -463,6 +464,93 @@ def _show(numbers: Sequence[str], brief: bool) -> None:
             print(format_dataset(fetch_dataset(server, number), brief), end="\n\n")
 
 
+def _java_install_guide() -> str:
+    if shutil.which("apt-get"):
+        return "sudo apt update && sudo apt install -y openjdk-21-jre-headless"
+    if shutil.which("dnf"):
+        return "sudo dnf install -y java-21-openjdk-headless"
+    if shutil.which("brew"):
+        return "brew install openjdk@21"
+    return "Install OpenJDK 17 or later (e.g. openjdk-21-jre-headless) via your OS package manager."
+
+
+def _check_environment(install_python: bool) -> dict[str, Any]:
+    """Check Java 17+, Python packages (pyyaml), MCP JAR cache, and AIHUB_APIKEY presence."""
+    required_python = (("pyyaml", "yaml"),)
+    missing_python: list[str] = []
+    installed_python: list[str] = []
+
+    for pkg_name, import_name in required_python:
+        if importlib.util.find_spec(import_name) is None:
+            missing_python.append(pkg_name)
+
+    if missing_python and install_python:
+        pip_cmd = [sys.executable, "-m", "pip", "install"]
+        if sys.prefix == sys.base_prefix:
+            pip_cmd.append("--user")
+        pip_cmd.extend(missing_python)
+        proc = subprocess.run(pip_cmd, capture_output=True, text=True, check=False)
+        if proc.returncode == 0:
+            installed_python.extend(missing_python)
+            missing_python = [
+                pkg for pkg, mod in required_python if importlib.util.find_spec(mod) is None
+            ]
+        else:
+            raise Error(f"Python package install failed ({' '.join(pip_cmd)}): {proc.stderr.strip()}")
+
+    java_path = shutil.which("java")
+    java_banner = (
+        subprocess.run([java_path, "-version"], capture_output=True, text=True, check=False).stderr
+        if java_path
+        else ""
+    )
+    java_major = parse_java_major(java_banner)
+    java_ok = java_major >= MIN_JAVA_MAJOR
+    jar_path = SERVER_DIR / SERVER_URL.rsplit("/", 1)[1]
+    api_key_set = bool(envfile.read_env_value("AIHUB_APIKEY"))
+
+    return {
+        "ready": java_ok and not missing_python,
+        "java": {
+            "ok": java_ok,
+            "major": java_major,
+            "min_major": MIN_JAVA_MAJOR,
+            "install_guide": "" if java_ok else _java_install_guide(),
+        },
+        "python_packages": {
+            "ok": not missing_python,
+            "missing": missing_python,
+            "installed_now": installed_python,
+            "install_command": (
+                f"{sys.executable} -m pip install {' '.join(missing_python)}" if missing_python else ""
+            ),
+        },
+        "mcp_jar_cached": jar_path.is_file(),
+        "aihub_apikey_configured": api_key_set,
+    }
+
+
+def _doctor(install_python: bool, as_json: bool) -> int:
+    report = _check_environment(install_python=install_python)
+    if as_json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        java_info = report["java"]
+        py_info = report["python_packages"]
+        print(f"Java >= {MIN_JAVA_MAJOR}: {'OK (v' + str(java_info['major']) + ')' if java_info['ok'] else 'MISSING'}")
+        if not java_info["ok"]:
+            print(f"  Install guide: {java_info['install_guide']}")
+        print(f"Python packages (pyyaml): {'OK' if py_info['ok'] else 'MISSING ' + ', '.join(py_info['missing'])}")
+        if py_info["installed_now"]:
+            print(f"  Installed now: {', '.join(py_info['installed_now'])}")
+        if not py_info["ok"]:
+            print(f"  Auto-install: python3 -m scripts.aihub_catalog doctor --install-python")
+        print(f"AI Hub MCP JAR cached: {'yes' if report['mcp_jar_cached'] else 'no (auto-downloads on first run)'}")
+        print(f"AIHUB_APIKEY in envs/.env: {'configured' if report['aihub_apikey_configured'] else 'not set (required only for fetch_aihub --approved)'}")
+        print("Result:", "READY" if report["ready"] else "MISSING_DEPENDENCIES")
+    return 0 if report["ready"] else 1
+
+
 def dataset_number(value: str) -> str:
     """Return the value if it is a dataset number; for use as an argparse type."""
     if not value.isdecimal():
@@ -485,6 +573,16 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument(
         "--brief", action="store_true", help="Leave out structure, statistics and the file list."
     )
+
+    doctor = commands.add_parser(
+        "doctor", help="Check Java 17+ and Python dependencies (optionally install missing Python packages)."
+    )
+    doctor.add_argument(
+        "--install-python",
+        action="store_true",
+        help="Install missing Python packages (e.g. pyyaml) into the active Python environment.",
+    )
+    doctor.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
     return parser
 
 
@@ -494,6 +592,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "search":
             _search(args.keywords, args.realm, args.type)
+        elif args.command == "doctor":
+            return _doctor(install_python=bool(args.install_python), as_json=bool(args.json))
         else:
             _show(args.numbers, args.brief)
     except (Error, OSError) as e:

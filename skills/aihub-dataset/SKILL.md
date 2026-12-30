@@ -7,6 +7,22 @@ description: "학습 목적에 맞는 데이터셋을 AI Hub(AI허브, aihub.or.
 
 사용자는 데이터가 어떻게 생겼는지 모르는 상태에서 묻는다. 공개 정보로 구조와 쓰임을 설명해 고를 수 있게 하고, 승인한 파일만 원본 그대로 적재한다. 명령은 모두 저장소 루트에서 실행한다.
 
+## 0. 활성화 시 의존성 점검 및 설치 (선행 필수)
+
+이 스킬이 활성화되면 `search`·`show`·`fetch_aihub`를 실행하기 **전에** 먼저 의존성 점검을 수행한다.
+
+```bash
+python3 -m scripts.aihub_catalog doctor
+```
+
+1. **Python 라이브러리(`pyyaml` 등) 미설치 시**: 에이전트가 직접 설치한 뒤 재점검한다.
+   ```bash
+   python3 -m scripts.aihub_catalog doctor --install-python
+   ```
+2. **OS 시스템 패키지(`Java 17+` 등 `sudo` 필요) 미설치 시**: `doctor`가 출력하는 OS별 설치 가이드를 사용자에게 제시하고 설치 완료 후 이어간다(예: Ubuntu/Debian `sudo apt update && sudo apt install -y openjdk-21-jre-headless`).
+3. **공식 AI Hub MCP JAR**: 첫 조회 시 `temp/aihub_mcp/`에 자동 다운로드되고 SHA-256을 검증한다.
+4. **`AIHUB_APIKEY`**: 카탈로그 조회(`search`/`show`)에는 불필요하며, 실제 적재(`fetch_aihub --approved`) 시에만 `envs/.env`에서 읽는다(값 출력 금지).
+
 ## 1. 찾기
 
 목적만 있으면 시작한다. 모델이나 학습 방식은 미정이어도 되고, 알려주면 판단에 반영한다.
@@ -56,7 +72,7 @@ python3 -m scripts.aihub_catalog show 71841                     # 구조·통계
 
 ### 적재 규약
 
-- 위치는 `<nas_dataset_path>/aihub_<번호>/`이다. 원본과 출처 기록 `SOURCE.yaml`(이름, 주소, 이용 조건, 받은 날짜, 파일 목록, 추천 용도, 필요한 가공)만 둔다. 추가로 받으면 같은 기록에 이어서 적힌다.
+- 위치는 `manifest.yaml`의 `dataset_source`에 따라 `<nas_dataset_path>/aihub_<번호>/` 또는 `<custom_dataset_path>/aihub_<번호>/`이다(`--dest-root`로 명시 지정 가능). 원본과 출처 기록 `SOURCE.yaml`(이름, 주소, 이용 조건, 받은 날짜, 파일 목록, 추천 용도, 필요한 가공)만 둔다. 추가로 받으면 같은 기록에 이어서 적힌다.
 - `SOURCE.yaml`이 없는 폴더는 적재가 끝나지 않은 것이다.
 - 원본은 수정하거나 덮어쓰지 않는다. JSONL 변환 같은 2차 가공은 이 스킬의 범위 밖이다.
 - **NAS에 적재한 원본의 내용은 열어 읽지 않는다.** 에이전트가 읽은 내용은 클라우드 모델로 전송되는데, 이용정책은 승인받지 않은 제3자의 열람과 합의 없는 국외 반출을 금지한다. `cat`, `head`, `unzip -p`나 내용을 출력하는 스크립트도 마찬가지다. 구조는 `show`로 답하고, 실제 문장이 필요하면 사용자에게 샘플을 요청한다. 사용자가 원본을 직접 보려 하면 **별도 터미널**에서 실행할 명령을 준다. 대화창에서 실행하면 출력이 에이전트에게 전송된다.

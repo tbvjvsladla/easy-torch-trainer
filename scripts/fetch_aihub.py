@@ -245,9 +245,22 @@ def _resolve_dest_root(args: argparse.Namespace) -> pathlib.Path:
     if args.dest_root:
         root = pathlib.Path(args.dest_root)
     else:
-        root = pathlib.Path(preflight.load_config_file(pathlib.Path(args.node_manifest))["nas_dataset_path"])
+        manifest = preflight.load_config_file(pathlib.Path(args.node_manifest))
+        ds_source = str(manifest.get("dataset_source", "")).strip()
+        if ds_source == "custom":
+            raw_root = str(manifest.get("custom_dataset_path", "")).strip()
+        elif ds_source == "nas":
+            raw_root = str(manifest.get("nas_dataset_path", "")).strip()
+        else:
+            raw_root = str(manifest.get("nas_dataset_path") or manifest.get("custom_dataset_path") or "").strip()
+        if not raw_root:
+            raise Error(
+                f"Dataset root path is empty in {args.node_manifest} (dataset_source={ds_source!r}); "
+                "set nas_dataset_path/custom_dataset_path or pass --dest-root."
+            )
+        root = pathlib.Path(raw_root)
     if not root.is_dir():
-        raise Error(f"Destination folder does not exist (is the NAS mounted?): {root}")
+        raise Error(f"Destination folder does not exist (is the path mounted/created?): {root}")
     return root.resolve()
 
 
