@@ -1,0 +1,10 @@
+# Hugging Face training stack on top of the PyTorch that NVIDIA built into the base image.
+# PyTorch itself must not be listed here: a wheel from PyPI would replace the NGC build.
+transformers==5.27.1
+trl==1.21.0
+peft==0.22.0
+accelerate==1.16.0
+datasets==5.2.0
+wandb==0.32.0
+pyyaml
+pytest

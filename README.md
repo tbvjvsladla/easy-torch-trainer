@@ -1,0 +1,43 @@
+# easy-torch-trainer
+
+3종 이너 하네스(Codex CLI · Claude Code · Antigravity CLI `agy`) 애그노스틱 **범용 GPU 모델 학습 워커 에이전트** 스켈레톤 + 실행 코어.
+
+## 핵심 특징
+
+- **단독 풀페이즈(`standalone`) & 오케스트레이션 청크(`orchestrated`) 공용 인터페이스**: 동일한 `ChunkSource` 추상화로 `shared_nas` / `staged_chunk` / `local_full` 3종 데이터 어댑터를 지원한다.
+- **하드웨어 스캔 기반 `build_method` 계약**: `docker info` 통과 시 `docker` 우선, 불가 시 `manifest.yaml`에 `native`(venv)로 고정하고 Docker 경로를 fail-closed 차단한다.
+- **노드 블랙박스(호스트 안전체계) 멱등성**: `easy-vllm-simulator` 등 동일 GPU 노드의 타 에이전트가 이미 OOM·열·전력 모니터링을 설치했다면 충돌 없이 `already_installed`로 건너뛴다.
+- **2+1 스킬 계층**: 공통 7종 + 선택 2종(`skill-activation.yaml`) + 오케스트레이터 지시용 커스텀 레시피 슬롯.
+
+## 빠른 시작
+
+1. 이 저장소 루트에서 선호하는 이너 하네스(`codex`, `claude`, `agy`)로 대화 세션을 연다.
+2. 에이전트가 미테라포밍 상태를 감지하면 온보딩 인터뷰(토폴로지·`build_method`·호스트 안전체계·NAS/모델·데이터셋 확보 모드)를 진행한다.
+3. 하드웨어 스캔(승인 후):
+   ```bash
+   python3 scripts/scan_node.py --topology single --write-manifest
+   ```
+4. 정적 계약 확인:
+   ```bash
+   python3 scripts/check_project_contract.py
+   ```
+5. 학습 이미지 빌드(NGC PyTorch 기반, 최초 1회):
+   ```bash
+   python3 -m scripts.container build
+   ```
+6. 프리플라이트 → 학습 → 허깅페이스 표준 폴더로 내보내기 → 기능 검사:
+   ```bash
+   python3 -m scripts.pipeline --config output/<run_id>/run.yaml --validation <validation.jsonl>
+   ```
+   한 단계만 따로 실행할 때:
+   ```bash
+   python3 -m trainer.cli preflight --config <run.yaml> --validate-only --json
+   python3 -m scripts.container run -- python3 -m trainer.cli train --config <run.yaml>
+   python3 -m scripts.container run -- python3 -m trainer.cli export --base <원본> --adapter <output_dir>/final --output models/<이름>
+   python3 -m scripts.container run -- python3 -m trainer.cli evaluate --model models/<이름> --data <validation.jsonl>
+   ```
+7. GitHub 푸시(계획 확인 → 사용자 승인 → 실행). `envs/.env`의 `GIT_PAT_TOKEN`을 먼저 쓰고, 없으면 이 컴퓨터의 git 인증을 쓴다:
+   ```bash
+   python3 -m scripts.publish
+   python3 -m scripts.publish --approved
+   ```

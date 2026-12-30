@@ -1,0 +1,23 @@
+# 선택 특화 스킬 등록부 (Level 3 비노출 · 전역 심볼릭 링크 금지)
+# 공통 스킬 7종은 .agents/skills/ 및 .claude/skills/에 상대 심볼릭 링크로 상시 노출한다.
+# 아래 선택 스킬은 필요한 과업/캠페인에서만 정본 skills/<name>/SKILL.md를 온디맨드 로드한다.
+
+schema_version: 1
+common_skills:
+  - wiki-desk
+  - progress-monitor
+  - terraforming_node
+  - aihub-dataset
+  - pytorch-train-core
+  - hf-sft-peft
+  - training-observe-recover
+
+optional_skills:
+  modelopt-speculative-qat:
+    path: skills/modelopt-speculative-qat/SKILL.md
+    description: "NVIDIA Model-Optimizer 기반 DFlash/DFlash2/MTP/EAGLE3 드래프터 및 QAT/QAD/Distillation 학습"
+    triggers: ["dflash", "dflash2", "mtp", "eagle3", "modelopt", "qat", "qad", "distillation"]
+  specforge-torchspec:
+    path: skills/specforge-torchspec/SKILL.md
+    description: "SGLang SpecForge / TorchSpec 기반 대규모 온라인 스트리밍(Mooncake) 추측 디코딩 학습"
+    triggers: ["specforge", "torchspec", "mooncake", "d-pace", "disaggregated"]

@@ -1,0 +1,60 @@
+# 환경 매니페스트 템플릿 — terraforming_node 스캔·인터뷰와 trainer 실행 코어 사이의 단일 계약.
+# 실제 사용자 값은 output/<topology>/manifest.yaml (비추적)에 생성한다.
+
+# === 토폴로지 / 하드웨어 ===
+topology: <single|multi>           # 인터뷰로 확정 (single | multi)
+cpu_arch: "<auto: uname -m>"       # x86_64 | aarch64
+cuda_version: "<auto: nvcc>"       # 예: "12.8"
+gpus_per_node: 1
+gpu_model: "<auto: nvidia-smi>"    # 예: "NVIDIA GeForce RTX 5090" | "NVIDIA GB10"
+gpu_memory_model: "<auto: discrete|unified>"
+gpu_vram_mib: null                 # discrete: MiB 정수, unified(GB10 등): null
+compute_capability: "<auto>"       # 예: "12.0" | "12.1"
+
+# === 실행 방식 (스캔 우선순위 계약) ===
+# 1) docker info 통과 -> build_method: docker (docker_capable: true) 우선
+# 2) venv만 가능      -> build_method: native (docker_capable: false) 기록, docker 경로 fail-closed 차단
+build_method: <docker|native>
+docker_capable: false
+docker_capable_source: "<probe:docker-info|explicit|manifest:stored>"
+python_venv_path: ""               # native 모드 시 사용할 venv 경로 (예: .venv)
+
+# === 테라포밍 완수 Flag ===
+terraforming:
+  complete: false
+  scanned_at: ""
+
+# === 노드 블랙박스 / 호스트 안전체계 (OOM·열·전력 모니터링 — 멱등성 정책) ===
+# easy-vllm-simulator 등 타 에이전트가 이미 설치한 경우 재설치 없이 idempotent_skip: true 기록.
+host_safety:
+  installed: false
+  detected_existing: false         # 기존 설치 탐지 여부
+  detected_provider: ""            # 예: "easy-vllm-simulator" | "systemd-oomd" | ""
+  idempotent_skip: false           # 기존 설치 확인으로 건너뛰었는지 여부
+  host_ram_mib: null
+  host_cpu_count: null
+
+# === 모델 확보 정책 3종 (easy-vllm-simulator 계승 · 원본 read-only · 무인 다운로드 금지) ===
+# managed   = 관리 NAS 경로(nas_model_path)에 사전 배치된 모델 read-only 마운트
+# ephemeral = 임시 HF 캐시(승인 후 다운로드)
+# custom    = 사용자 지정 경로(custom_model_paths)
+model_source: <managed|ephemeral|custom>
+nas_model_path: /mnt/models
+custom_model_paths: {}
+
+# === 데이터셋 확보 및 청크 정책 3종 ===
+# shared_nas   = 오케스트레이터와 동일 NAS 마운트(nas_dataset_path)에서 불변 청크 매니페스트 직접 스트리밍
+# staged_chunk = NAS 비연결·제한 디스크 GPU 노드(승인 청크만 스테이징 수신 + 게이트 PASS 후 이전 청크 GC)
+# local_full   = 단독 기동 로컬 전체 데이터셋
+dataset_source: <shared_nas|staged_chunk|local_full>
+nas_dataset_path: /mnt/datasets
+staging_dir: ./temp/staged_chunks
+checkpoint_output_root: ./checkpoints
+
+# === 워커 실행 모드 및 자율 보정 정책 ===
+# standalone   = 평면 1·2 모두 로컬 정책 범위 내 자율 보정 + 기록
+# orchestrated = 평면 1 자율, 평면 2는 안전 경계 중단 후 오케스트레이터 게이트 상신
+autonomy_policy: <standalone|orchestrated>
+
+# === 멀티노드 로스터 (topology: multi 시 필수, single 시 빈 목록) ===
+nodes: []

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "easy-torch-trainer Run Manifest",
+  "type": "object",
+  "required": ["run_id", "method", "model", "data", "training", "checkpoint", "autonomy_policy"],
+  "properties": {
+    "run_id": { "type": "string", "minLength": 1 },
+    "method": { "type": "string", "enum": ["lora", "full_sft", "custom_recipe"] },
+    "autonomy_policy": { "type": "string", "enum": ["standalone", "orchestrated"] },
+    "build_method": { "type": "string", "enum": ["docker", "native"] },
+    "model": {
+      "type": "object",
+      "required": ["model_name_or_path", "model_source"],
+      "properties": {
+        "model_name_or_path": { "type": "string", "minLength": 1 },
+        "model_source": { "type": "string", "enum": ["managed", "ephemeral", "custom"] },
+        "dtype": { "type": "string", "enum": ["bfloat16", "float16", "float32"], "default": "bfloat16" },
+        "allow_download": { "type": "boolean", "default": false }
+      }
+    },
+    "data": {
+      "type": "object",
+      "required": ["dataset_source", "path"],
+      "properties": {
+        "dataset_source": { "type": "string", "enum": ["shared_nas", "staged_chunk", "local_full"] },
+        "path": { "type": "string", "minLength": 1 },
+        "chunk_manifest": { "type": ["string", "null"] },
+        "max_length": { "type": "integer", "minimum": 64, "default": 2048 },
+        "assistant_only_loss": { "type": "boolean", "default": true },
+        "packing": { "type": "boolean", "default": false }
+      }
+    },
+    "training": {
+      "type": "object",
+      "required": ["output_dir", "per_device_train_batch_size", "gradient_accumulation_steps", "learning_rate", "max_steps"],
+      "properties": {
+        "output_dir": { "type": "string", "minLength": 1 },
+        "per_device_train_batch_size": { "type": "integer", "minimum": 1 },
+        "gradient_accumulation_steps": { "type": "integer", "minimum": 1 },
+        "learning_rate": { "type": "number", "exclusiveMinimum": 0 },
+        "warmup_ratio": { "type": "number", "minimum": 0, "maximum": 0.5, "default": 0.03 },
+        "max_steps": { "type": "integer", "minimum": 1 },
+        "max_grad_norm": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 },
+        "gradient_checkpointing": { "type": "boolean", "default": true },
+        "logging_steps": { "type": "integer", "minimum": 1, "default": 10 },
+        "save_steps": { "type": "integer", "minimum": 1, "default": 100 },
+        "seed": { "type": "integer", "default": 42 }
+      }
+    },
+    "lora": {
+      "type": "object",
+      "properties": {
+        "r": { "type": "integer", "minimum": 1, "default": 16 },
+        "lora_alpha": { "type": "integer", "minimum": 1, "default": 32 },
+        "lora_dropout": { "type": "number", "minimum": 0, "maximum": 0.5, "default": 0.05 },
+        "target_modules": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "checkpoint": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["scratch", "warm_start", "resume"] },
+        "load_path": { "type": ["string", "null"] },
+        "restores_optimizer": { "type": "boolean", "default": false }
+      }
+    },
+    "tracking": {
+      "type": "object",
+      "properties": {
+        "report_to": { "type": "string", "enum": ["none", "wandb"], "default": "none" },
+        "project": { "type": "string", "minLength": 1, "default": "easy-torch-trainer" },
+        "entity": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
