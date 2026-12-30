@@ -39,8 +39,10 @@ STEPS = ("preflight", "fit", "evaluate_base", "train", "resume", "export", "eval
 FIT_STEPS = 3
 # Status of a run that stopped to ask the orchestrator.
 WAITING = "waiting_for_gate"
-# Two runs on a GPU are not bit-identical; the measured difference was below 0.1 %.
+# Two runs on a GPU are not bit-identical; compare common-step mean with relative + absolute floor
+# so low-loss logging_steps=1 runs do not false-fail on tiny BF16 micro-step jitter.
 RESUME_LOSS_TOLERANCE = 0.02
+RESUME_LOSS_ABS_TOLERANCE = 0.01
 
 # Runs one step: (name, command, stdout file, stderr file) -> exit code.
 Execute = Callable[[str, Sequence[str], pathlib.Path, pathlib.Path], int]
@@ -185,20 +187,32 @@ def _losses(folder: pathlib.Path) -> dict[int, float]:
 
 
 def _compare_resumed(plan: Plan) -> tuple[dict[str, Any], str | None]:
-    """Compare the last loss that both runs averaged over the same steps after the checkpoint."""
+    """Compare the mean loss over all common logged steps after the checkpoint."""
     start = int(_checkpoint_before_the_end(plan).name.rpartition("-")[2])
     folders = (plan.root / _output_dir(plan), plan.root / _work_dir(plan) / "resume")
     whole, resumed = (_losses(list(safety.find_checkpoints(folder).values())[-1]) for folder in folders)
     interval = int(plan.config["training"].get("logging_steps", 10))
-    common = [step for step in whole if step in resumed and step - interval >= start]
+    common = sorted(step for step in whole if step in resumed and step - interval >= start)
     if not common:
         return {}, "No loss was logged after the checkpoint; lower training.logging_steps or save_steps"
     step = common[-1]
-    result = {"from_step": start, "step": step, "loss": whole[step], "resumed_loss": resumed[step]}
-    if abs(resumed[step] - whole[step]) > RESUME_LOSS_TOLERANCE * whole[step]:
+    mean_whole = sum(whole[s] for s in common) / len(common)
+    mean_resumed = sum(resumed[s] for s in common) / len(common)
+    result = {
+        "from_step": start,
+        "step": step,
+        "common_steps": len(common),
+        "loss": whole[step],
+        "resumed_loss": resumed[step],
+        "mean_loss": mean_whole,
+        "mean_resumed_loss": mean_resumed,
+    }
+    allowed = max(RESUME_LOSS_TOLERANCE * abs(mean_whole), RESUME_LOSS_ABS_TOLERANCE)
+    if abs(mean_resumed - mean_whole) > allowed:
         return (
             result,
-            f"Resumed training differs: loss {resumed[step]} instead of {whole[step]} at step {step}",
+            f"Resumed training differs: mean loss {mean_resumed:.6f} instead of {mean_whole:.6f} "
+            f"over {len(common)} step(s) after step {start}",
         )
     return result, None
 
