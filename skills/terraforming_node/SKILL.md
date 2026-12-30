@@ -22,7 +22,7 @@ description: "새 GPU 호스트를 온보딩·스캔해 output/<topology>/manife
    - **모델 확보 (`model_source`)**:
      - `managed`: 사전 배치된 관리 NAS 경로(`nas_model_path`, read-only 마운트).
      - `ephemeral`: 임시 HF 캐시(사용자 승인 후 다운로드).
-     - `custom`: 사용자 지정 경로(`custom_model_paths`).
+     - `custom`: 사용자 지정 모델 루트 경로(`custom_model_path`).
    - **데이터셋 확보 (`dataset_source`) — `nas` | `custom` 2종만 질문한다**:
      - `nas`: 공유 NAS 경로(`nas_dataset_path`). Full 데이터셋이면 전체 학습, Chunk 데이터셋이면 청크 학습 후 다음 데이터 요청. **이전 데이터를 삭제하지 않는다**.
      - `custom`: 로컬/사용자 지정 경로(`custom_dataset_path`). Full 데이터셋이면 전체 학습, Chunk 데이터셋이면 청크 학습 후 **다음 청크를 수신한 뒤 이전 청크를 삭제**한다.
@@ -34,4 +34,5 @@ description: "새 GPU 호스트를 온보딩·스캔해 output/<topology>/manife
 
 - 무단 스캔·무단 모델/데이터 다운로드 금지.
 - `manifest.yaml`이 하드웨어·경로·`build_method`의 단일 권위다. 헌장이나 스킬에 호스트 경로를 하드코딩하지 않는다.
+- `manifest.yaml`에는 모델·데이터셋의 **루트 경로(색인 기준 디렉터리)**만 기록한다. 해당 경로 아래의 개별 모델·데이터셋 목록을 열거하지 않는다(모델·데이터는 수시로 추가·삭제되므로 실행 시 루트에서 동적 색인한다).
 - `build_method: native` 기록 상태에서 Docker 명령을 호출하면 즉시 fail-closed 중단한다.

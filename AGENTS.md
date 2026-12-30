@@ -19,7 +19,7 @@
    - Docker가 불가능하고 Python venv만 가능하면 `output/<topology>/manifest.yaml`에 **`build_method: native`, `docker_capable: false`**로 기록하며, 이 상태에서는 **Docker 실행 경로를 fail-closed 차단**한다.
 4. **노드 블랙박스(호스트 안전체계) 멱등성 정책**: OOM·열·전력 모니터링(호스트 안전체계)은 `easy-vllm-simulator` 등 동일 GPU 호스트의 타 에이전트와 공존할 수 있다. 설치 전 기존 설치·활성 상태를 먼저 탐지하고, 이미 설치되어 있으면 덮어쓰거나 충돌시키지 않고 `already_installed`로 건너뛴다(`host_safety.idempotent_skip: true`).
 5. **모델·데이터 확보 정책 & 무인 다운로드 금지**:
-   - `model_source`: `managed`(NAS read-only 마운트 `nas_model_path`) | `ephemeral`(임시 HF 캐시) | `custom`(지정 경로). 원본 모델 가중치는 read-only로 취급하며, 부재 시 중단·보고 후 사용자 승인을 받아 확보한다.
+   - `model_source`: `managed`(NAS 모델 루트 `nas_model_path` read-only 마운트) | `ephemeral`(임시 HF 캐시) | `custom`(사용자 지정 모델 루트 `custom_model_path`). 원본 모델 가중치는 read-only로 취급하며, 부재 시 중단·보고 후 사용자 승인을 받아 확보한다. `manifest.yaml`에는 모델·데이터셋 루트 경로(색인 기준 디렉터리)만 기록하고 개별 모델·데이터 목록은 열거하지 않는다.
    - `dataset_source`: **`nas`**(공유 NAS 경로 `nas_dataset_path`) | **`custom`**(로컬·사용자 지정 경로 `custom_dataset_path`) 2종만 지원한다.
      - **Full / Chunk 자동 판별**: 지정된 경로에 적재된 데이터셋이 Full이면 Full 학습을 수행하고, Chunk이면 현재 청크 학습·체크포인트 게이트 통과 후 다음 데이터 청크를 요청한다(초기화 시 Full/Chunk를 고정 선택하지 않는다).
      - **이전 청크 삭제(GC) 정책**: `custom` 경로에서는 **다음 청크를 수신한 뒤 이전 청크를 삭제**해 로컬 디스크를 확보한다. `nas` 경로에서는 **이전 데이터를 절대 삭제하지 않는다**.
