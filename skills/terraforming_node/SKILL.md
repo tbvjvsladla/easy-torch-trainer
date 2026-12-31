@@ -14,10 +14,11 @@ description: "새 GPU 호스트를 온보딩·스캔해 output/<topology>/manife
    - **실행 방식(`build_method`) 계약**:
      - `docker info` 통과 → **`build_method: docker` (`docker_capable: true`) 우선 선택**.
      - Docker 불가(venv 전용) → **`build_method: native` (`docker_capable: false`)**로 기록하며, 이후 **Docker 실행 경로는 fail-closed 차단**한다.
-3. **노드 블랙박스(호스트 안전체계: OOM · 열 · 전력 모니터링) 멱등성 확인**:
+3. **노드 블랙박스(호스트 안전체계: OOM · 열 · 전력 모니터링) 멱등성 확인 + Layer-0 학습 HW 관측 레이어**:
    - `scan_node.py`가 기존 호스트 안전체계(`easy-vllm-simulator` 설치분, `systemd-oomd`, `earlyoom`, `dcgm-exporter`, `pstore` 등)를 먼저 탐지한다.
    - **이미 설치·활성 상태가 확인되면 절대 덮어쓰거나 중복 설치하지 않고** `host_safety.installed: true`, `host_safety.detected_existing: true`, `host_safety.idempotent_skip: true`로 기록하고 건너뛴다.
    - 미설치 상태이면 사용자 Y/N 확인(HITL) 후에만 설치 여부를 확정한다.
+   - **추가 레이어 (`host_safety.training_hw_monitor`)**: 기존 OS 블랙박스와 충돌 없이 공존하는 학습 전용 실시간 HW 관측 레이어(`scripts/hw_watchdog.py`, 무-sudo)를 `manifest.yaml`에 함께 기록한다. `scripts.pipeline`의 `train` 단계 동안 `enabled: true`일 때 GPU 온도(`temp_warn_c`/`temp_crit_c`), 열 스로틀링, VRAM, 호스트 RAM(`host_ram_warn_mib`/`host_ram_crit_mib`), 체크포인트 출력 경로의 디스크 여유(`disk_warn_gib`/`disk_crit_gib`)를 `output/<run_id>/hw_telemetry.jsonl`에 기록해 `training-observe-recover` 워치독에 제공한다.
 4. **NAS 연동 및 모델·데이터셋 확보 모드 인터뷰 (`easy-vllm-simulator` 절차 계승)**:
    - **모델 확보 (`model_source`)**:
      - `managed`: 사전 배치된 관리 NAS 경로(`nas_model_path`, read-only 마운트).

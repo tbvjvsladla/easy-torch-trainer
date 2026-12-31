@@ -365,9 +365,17 @@ def run_sft_training(
         torch.cuda.reset_peak_memory_stats()
     start_time = time.perf_counter()
 
+    gate_approved = approval is not None
     while True:
         sft_args = _sft_config(run_cfg, memory_plan, options, use_model_init_kwargs=not use_vlm_loader)
-        check = health.HealthCheck(monitor, start.mode, start.checkpoint, start.learning_rate_factor)
+        check = health.HealthCheck(
+            monitor,
+            start.mode,
+            start.checkpoint,
+            start.learning_rate_factor,
+            gate_approved=gate_approved,
+        )
+        gate_approved = False
         trainer = None
         try:
             model_arg: Any = (

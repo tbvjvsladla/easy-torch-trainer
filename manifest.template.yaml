@@ -33,6 +33,15 @@ host_safety:
   idempotent_skip: false           # 기존 설치 확인으로 건너뛰었는지 여부
   host_ram_mib: null
   host_cpu_count: null
+  training_hw_monitor:             # Layer-0 학습 전용 실시간 HW 관측 추가 레이어 (기존 블랙박스와 공존)
+    enabled: true
+    interval_sec: 30
+    temp_warn_c: 88
+    temp_crit_c: 92
+    disk_warn_gib: 100
+    disk_crit_gib: 30
+    host_ram_warn_mib: 4096
+    host_ram_crit_mib: 1024
 
 # === 모델 확보 정책 3종 (easy-vllm-simulator 계승 · 원본 read-only · 무인 다운로드 금지) ===
 # managed   = 관리 NAS 모델 루트(nas_model_path)에서 타겟 모델을 동적 색인·read-only 마운트

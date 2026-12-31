@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from scripts import container
+from scripts import container, hw_watchdog
 from trainer import gate, safety
 
 logger = logging.getLogger(__name__)
@@ -323,7 +323,15 @@ def _attempt(
         step["logs"] = [str(path.relative_to(plan.root)) for path in (stdout, stderr)]
         safety.write_atomic_json(_record_path(plan), record)
         start = time.monotonic()
-        exit_code = execute(name, step["command"], stdout, stderr)
+        if name == "train":
+            hw_log = plan.root / "output" / str(plan.config["run_id"]) / "hw_telemetry.jsonl"
+            raw_out = pathlib.Path(str(plan.config["training"]["output_dir"]))
+            disk_path = raw_out if raw_out.is_absolute() else plan.root / raw_out
+            thresholds = hw_watchdog.Thresholds.from_manifest(plan.manifest)
+            with hw_watchdog.run_in_background(hw_log, disk_path, thresholds):
+                exit_code = execute(name, step["command"], stdout, stderr)
+        else:
+            exit_code = execute(name, step["command"], stdout, stderr)
         step["seconds"] = round(time.monotonic() - start, 1)
         if exit_code:
             return f"Exit code {exit_code}; see {step['logs'][0]} and {step['logs'][1]}"

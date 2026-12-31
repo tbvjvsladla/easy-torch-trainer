@@ -128,6 +128,16 @@ def probe_existing_host_safety(root: pathlib.Path = pathlib.Path("/")) -> dict[s
         "idempotent_skip": existing,
         "host_ram_mib": mem_total_mib,
         "host_cpu_count": os.cpu_count(),
+        "training_hw_monitor": {
+            "enabled": True,
+            "interval_sec": 30,
+            "temp_warn_c": 88,
+            "temp_crit_c": 92,
+            "disk_warn_gib": 100,
+            "disk_crit_gib": 30,
+            "host_ram_warn_mib": 4096,
+            "host_ram_crit_mib": 1024,
+        },
     }
 
 

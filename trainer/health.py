@@ -5,6 +5,7 @@ Imports torch and transformers, so import this module only when training starts.
 
 from __future__ import annotations
 
+import datetime
 import functools
 import json
 import logging
@@ -74,6 +75,7 @@ class HealthCheck(transformers.TrainerCallback):
         checkpoint_mode: str,
         resume_from: pathlib.Path | None = None,
         learning_rate_factor: float = 1.0,
+        gate_approved: bool = False,
     ) -> None:
         """Prepare the check of one attempt.
 
@@ -82,6 +84,7 @@ class HealthCheck(transformers.TrainerCallback):
             checkpoint_mode: scratch, warm_start or resume.
             resume_from: Checkpoint that this attempt continues.
             learning_rate_factor: Factor for the learning rate of the configuration or the checkpoint.
+            gate_approved: True when this attempt resumes after an explicit gate_decision.json approval.
         """
         self.telemetry: safety.StepTelemetry | None = None
         self.interventions: list[dict[str, Any]] = []
@@ -93,9 +96,48 @@ class HealthCheck(transformers.TrainerCallback):
         self._checkpoint_mode = checkpoint_mode
         self._resume_from = resume_from
         self._learning_rate_factor = learning_rate_factor
+        self._gate_approved = gate_approved
         self._last_telemetry: safety.StepTelemetry | None = None
+        self._interval_losses: list[float] = []
+        self._telemetry_write_warned = False
         self._skipped_steps = 0
         self._reset_step()
+
+    def _append_telemetry(
+        self, output_dir: pathlib.Path, telemetry: safety.StepTelemetry, event: str = "step"
+    ) -> None:
+        """Append one structured convergence telemetry record to <output_dir>/telemetry.jsonl."""
+        record = {
+            "ts": datetime.datetime.now(datetime.timezone.utc).astimezone().isoformat(timespec="seconds"),
+            "event": event,
+            "step": telemetry.step,
+            "loss": round(telemetry.loss, 6) if math.isfinite(telemetry.loss) else str(telemetry.loss),
+            "ema_loss": round(self._monitor.ema_loss, 6) if self._monitor.ema_loss is not None else None,
+            "pre_clip_grad_norm": (
+                round(telemetry.pre_clip_grad_norm, 6)
+                if math.isfinite(telemetry.pre_clip_grad_norm)
+                else str(telemetry.pre_clip_grad_norm)
+            ),
+            "ema_grad_norm": (
+                round(self._monitor.ema_grad_norm, 6) if self._monitor.ema_grad_norm is not None else None
+            ),
+            "supervised_tokens": telemetry.supervised_tokens,
+            "lr": telemetry.learning_rate,
+            "cumulative_lr_factor": round(self._monitor.cumulative_lr_factor, 6),
+            "lr_reductions": self._monitor.lr_reductions,
+            "convergence_state": self._monitor.convergence_state,
+            "peak_vram_mib": round(telemetry.peak_vram_mib, 1),
+            "step_time_sec": round(telemetry.step_time_sec, 3),
+            "interventions_count": len(self.interventions),
+        }
+        try:
+            output_dir.mkdir(parents=True, exist_ok=True)
+            with (output_dir / "telemetry.jsonl").open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        except OSError as exc:
+            if not self._telemetry_write_warned:
+                logger.warning("Failed to append telemetry.jsonl in %s: %s", output_dir, exc)
+                self._telemetry_write_warned = True
 
     def _reset_step(self) -> None:
         self._loss = 0.0
@@ -161,6 +203,8 @@ class HealthCheck(transformers.TrainerCallback):
             if not kwargs["optimizer"].state:
                 raise Error("checkpoint.mode='resume' but the checkpoint has no optimizer state to restore")
             self._restore_health()
+        if self._gate_approved:
+            self._monitor.acknowledge_gate_approval()
         if self._learning_rate_factor != 1.0:
             _scale_learning_rate(kwargs["optimizer"], kwargs["lr_scheduler"], self._learning_rate_factor)
 
@@ -213,9 +257,13 @@ class HealthCheck(transformers.TrainerCallback):
             tokens_per_sec=self._supervised_tokens / step_time,
         )
         self._last_telemetry = telemetry
+        if math.isfinite(telemetry.loss):
+            self._interval_losses.append(telemetry.loss)
+        output_dir = pathlib.Path(args.output_dir)
         if self.telemetry is None:
             logger.info("%s", telemetry.format_log_line())
             decision = self._monitor.check_first_step_health(telemetry)
+            self._append_telemetry(output_dir, telemetry, event="first_step")
             if decision.action != "continue":
                 raise Error(decision.reason)
             self.telemetry = telemetry
@@ -223,6 +271,11 @@ class HealthCheck(transformers.TrainerCallback):
         decision = self._monitor.evaluate_step(telemetry)
         if decision.action != "continue":
             self._apply(decision, telemetry, args, **kwargs)
+            self._append_telemetry(output_dir, telemetry, event=decision.action)
+        else:
+            log_steps = int(getattr(state, "logging_steps", 0) or args.logging_steps)
+            if log_steps > 0 and telemetry.step % log_steps == 0:
+                self._append_telemetry(output_dir, telemetry, event="step")
 
     def _apply(
         self,
@@ -258,14 +311,19 @@ class HealthCheck(transformers.TrainerCallback):
         self, decision: safety.RecoveryDecision, telemetry: safety.StepTelemetry, output_dir: pathlib.Path
     ) -> dict[str, Any]:
         """Return the request for gate_request.json, with the change that standalone mode would make."""
-        go_back = decision.patch["go_back"]
+        go_back = bool(decision.patch.get("go_back", False))
+        lr_collapsed = bool(decision.patch.get("lr_collapsed", False))
         checkpoint = self.last_healthy_checkpoint if go_back else output_dir / f"checkpoint-{telemetry.step}"
+        proposed_factor = RESTART_FACTOR if go_back else (1.0 if lr_collapsed else 0.5)
         return {
             "step": telemetry.step,
             "reason": decision.reason,
+            "convergence_state": self._monitor.convergence_state,
             "learning_rate": telemetry.learning_rate,
+            "cumulative_lr_factor": self._monitor.cumulative_lr_factor,
+            "lr_reductions": self._monitor.lr_reductions,
             "proposed_patch": {
-                "learning_rate_factor": RESTART_FACTOR if go_back else 0.5,
+                "learning_rate_factor": proposed_factor,
                 "continue_from": str(checkpoint) if checkpoint else None,
             },
         }
@@ -291,15 +349,34 @@ class HealthCheck(transformers.TrainerCallback):
     ) -> None:
         """Remember where a restart can continue, and leave the health of the run in the checkpoint."""
         self.last_checkpoint = pathlib.Path(args.output_dir) / f"checkpoint-{state.global_step}"
+        interval_mean = (
+            sum(self._interval_losses) / len(self._interval_losses) if self._interval_losses else None
+        )
+        self._interval_losses.clear()
+        if interval_mean is not None:
+            state_label = self._monitor.record_checkpoint_loss(interval_mean)
+            if state_label == "plateau":
+                logger.warning(
+                    "Checkpoint %d: convergence_state=plateau (interval_mean_loss=%.4f)",
+                    state.global_step,
+                    interval_mean,
+                )
         if self._monitor.healthy:
             self.last_healthy_checkpoint = self.last_checkpoint
         earlier = self.last_healthy_checkpoint
         report = {
             "healthy": self._monitor.healthy,
+            "convergence_state": self._monitor.convergence_state,
+            "interval_mean_loss": round(interval_mean, 6) if interval_mean is not None else None,
+            "cumulative_lr_factor": round(self._monitor.cumulative_lr_factor, 6),
+            "lr_reductions": self._monitor.lr_reductions,
+            "interventions_count": len(self.interventions),
             "last_healthy_checkpoint": str(earlier) if earlier else None,
             "monitor": self._monitor.state(),
         }
         safety.write_atomic_json(self.last_checkpoint / safety.HEALTH_FILE, report)
+        if self._last_telemetry is not None:
+            self._append_telemetry(pathlib.Path(args.output_dir), self._last_telemetry, event="checkpoint")
         # The change that was approved for this attempt is now part of a checkpoint.
         gate.close(pathlib.Path(args.output_dir))
 
