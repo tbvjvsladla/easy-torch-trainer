@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="960" height="460" viewBox="0 0 960 460">
+  <title id="title">easy-torch-trainer 2+1 스킬 생태계 및 7단계 학습 파이프라인</title>
+  <desc id="desc">아우터 하네스 3종 이너하네스(Claude Code, Codex CLI, Antigravity CLI) 위에서 온보딩(terraforming_node), 데이터(aihub-dataset), 학습 코어(pytorch-train-core, hf-sft-peft), 3계층 관측(training-observe-recover), 캠페인(progress-monitor), 근거 서고(wiki-desk), 선택 스킬(modelopt, specforge)이 7단계 종단간 파이프라인으로 연결되는 구조</desc>
+  <rect x="0.5" y="0.5" width="959" height="459" rx="14" ry="14" fill="#faf9f5" stroke="#d8d4c8" stroke-width="1"/>
+
+  <!-- Header -->
+  <text x="32" y="40" font-family="Pretendard, sans-serif" font-size="20" font-weight="700" fill="#1f2328">easy-torch-trainer · 2+1 스킬 생태계 &amp; 7단계 종단간 학습 파이프라인</text>
+  <text x="32" y="62" font-family="Pretendard, sans-serif" font-size="13" fill="#57606a">3종 이너하네스 애그노스틱 아우터 하네스 — 단독 기동 기본 · 오케스트레이터 동적 연결</text>
+
+  <!-- Top Bar: Knowledge & Governance -->
+  <rect x="32" y="80" width="440" height="58" rx="10" fill="#eef4fb" stroke="#9ec5fe" stroke-width="1.2"/>
+  <text x="48" y="104" font-family="Pretendard, sans-serif" font-size="14" font-weight="700" fill="#0d47a1">wiki-desk (근거 서고)</text>
+  <text x="48" y="124" font-family="Pretendard, sans-serif" font-size="12" fill="#3b5998">과거 실험·승인·실패 이력 원문 스팬(path:start-end) 회수</text>
+
+  <rect x="488" y="80" width="440" height="58" rx="10" fill="#f3eefc" stroke="#c5a8f7" stroke-width="1.2"/>
+  <text x="504" y="104" font-family="Pretendard, sans-serif" font-size="14" font-weight="700" fill="#4a148c">3종 이너하네스 (Claude · Codex · agy)</text>
+  <text x="504" y="124" font-family="Pretendard, sans-serif" font-size="12" fill="#5e35b1">AGENTS.md · CLAUDE.md 단일 정본 + init_harness.sh 권한 동기화</text>
+
+  <!-- Middle Row: Core Runtime Flow -->
+  <rect x="32" y="160" width="198" height="122" rx="10" fill="#ffffff" stroke="#b6c2cf" stroke-width="1.4"/>
+  <rect x="32" y="160" width="198" height="28" rx="10" fill="#2c3e50"/>
+  <text x="131" y="179" font-family="Pretendard, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ffffff">1. 온보딩 · 환경 계약</text>
+  <text x="46" y="208" font-family="D2Coding, monospace" font-size="12.5" font-weight="700" fill="#1f2328">terraforming_node</text>
+  <text x="46" y="228" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• HW 스캔 → manifest.yaml</text>
+  <text x="46" y="246" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• docker | native fail-closed</text>
+  <text x="46" y="264" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• 블랙박스 멱등 + Layer-0 HW</text>
+
+  <line x1="230" y1="221" x2="254" y2="221" stroke="#57606a" stroke-width="2"/>
+  <polygon points="254,216 264,221 254,226" fill="#57606a"/>
+
+  <rect x="266" y="160" width="198" height="122" rx="10" fill="#ffffff" stroke="#b6c2cf" stroke-width="1.4"/>
+  <rect x="266" y="160" width="198" height="28" rx="10" fill="#0f766e"/>
+  <text x="365" y="179" font-family="Pretendard, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ffffff">2. 데이터 확보 · 감사</text>
+  <text x="280" y="208" font-family="D2Coding, monospace" font-size="12.5" font-weight="700" fill="#1f2328">aihub-dataset</text>
+  <text x="280" y="228" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• 카탈로그 조회 · 의존성 doctor</text>
+  <text x="280" y="246" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• 승인 게이트 다운로드</text>
+  <text x="280" y="264" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• NAS/Custom Full·Chunk 자동</text>
+
+  <line x1="464" y1="221" x2="488" y2="221" stroke="#57606a" stroke-width="2"/>
+  <polygon points="488,216 498,221 488,226" fill="#57606a"/>
+
+  <rect x="500" y="160" width="206" height="122" rx="10" fill="#ffffff" stroke="#b6c2cf" stroke-width="1.4"/>
+  <rect x="500" y="160" width="206" height="28" rx="10" fill="#1d4ed8"/>
+  <text x="603" y="179" font-family="Pretendard, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ffffff">3. 학습 실행 · 병합 · 평가</text>
+  <text x="514" y="208" font-family="D2Coding, monospace" font-size="12" font-weight="700" fill="#1f2328">pytorch-train-core</text>
+  <text x="514" y="225" font-family="D2Coding, monospace" font-size="12" font-weight="700" fill="#1f2328">hf-sft-peft</text>
+  <text x="514" y="245" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• preflight → fit → train → resume</text>
+  <text x="514" y="263" font-family="Pretendard, sans-serif" font-size="11.5" fill="#424a53">• 샤드 스트리밍 export → evaluate</text>
+
+  <line x1="706" y1="221" x2="728" y2="221" stroke="#57606a" stroke-width="2"/>
+  <polygon points="728,216 738,221 728,226" fill="#57606a"/>
+
+  <rect x="740" y="160" width="188" height="122" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.6"/>
+  <rect x="740" y="160" width="188" height="28" rx="10" fill="#b45309"/>
+  <text x="834" y="179" font-family="Pretendard, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ffffff">4. 관측 · 보정 · 워치독</text>
+  <text x="752" y="208" font-family="D2Coding, monospace" font-size="11.5" font-weight="700" fill="#1f2328">training-observe-recover</text>
+  <text x="752" y="228" font-family="Pretendard, sans-serif" font-size="11" fill="#424a53">• 5상태 수렴 · 복합 스파이크</text>
+  <text x="752" y="246" font-family="Pretendard, sans-serif" font-size="11" fill="#424a53">• LR_COLLAPSE 가드 + HITL</text>
+  <text x="752" y="264" font-family="Pretendard, sans-serif" font-size="11" fill="#424a53">• GREEN / YELLOW / RED</text>
+
+  <!-- 7-Step Pipeline Strip -->
+  <rect x="32" y="302" width="896" height="50" rx="8" fill="#1e293b"/>
+  <text x="48" y="332" font-family="D2Coding, monospace" font-size="13" font-weight="700" fill="#e2e8f0">scripts.pipeline:</text>
+  <text x="200" y="332" font-family="D2Coding, monospace" font-size="13" fill="#93c5fd">preflight → fit(3-step) → evaluate_base → train(+hw_watchdog) → resume → export → evaluate</text>
+
+  <!-- Bottom Row: Layer 2 Campaign & Optional Skills -->
+  <rect x="32" y="370" width="440" height="68" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="48" y="395" font-family="Pretendard, sans-serif" font-size="13.5" font-weight="700" fill="#065f46">progress-monitor (Layer 2 · 캠페인/셀 오케스트레이션)</text>
+  <text x="48" y="416" font-family="Pretendard, sans-serif" font-size="12" fill="#047857">게이트 단일 실행 · 체크포인트 경계 보존 · 반복 실패 상한 ESCALATE</text>
+
+  <rect x="488" y="370" width="440" height="68" rx="10" fill="#fff7ed" stroke="#fdba74" stroke-width="1.2"/>
+  <text x="504" y="395" font-family="Pretendard, sans-serif" font-size="13.5" font-weight="700" fill="#9a3412">선택 스킬 (+2) &amp; 오케스트레이터 커스텀 레시피 슬롯</text>
+  <text x="504" y="416" font-family="D2Coding, monospace" font-size="11.5" fill="#c2410c">modelopt-speculative-qat · specforge-torchspec</text>
+</svg>
